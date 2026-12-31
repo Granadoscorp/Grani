@@ -1,0 +1,11 @@
+[build]
+command = "npm run build:driver"
+publish = "apps/driver-app/dist"
+
+[build.environment]
+NODE_VERSION = "24.18.1"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

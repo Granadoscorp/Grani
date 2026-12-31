@@ -1,0 +1,30 @@
+{
+  "private": true,
+  "engines": {
+    "node": ">=24.18.1",
+    "npm": ">=11.16.0"
+  },
+  "devDependencies": {
+    "supabase": "^3.8.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev:client",
+    "dev:client": "npm run dev --workspace=@grani/client-app",
+    "dev:merchant": "npm run dev --workspace=merchant-panel",
+    "dev:driver": "npm run dev --workspace=driver-app",
+    "build": "npm run build:all",
+    "build:client": "npm run build --workspace=@grani/client-app",
+    "build:merchant": "npm run build --workspace=merchant-panel",
+    "build:driver": "npm run build --workspace=driver-app",
+    "build:all": "npm run build:client && npm run build:merchant && npm run build:driver",
+    "lint": "npm run lint:all",
+    "lint:client": "npm run lint --workspace=@grani/client-app",
+    "lint:merchant": "npm run lint --workspace=merchant-panel",
+    "lint:driver": "npm run lint --workspace=driver-app",
+    "lint:all": "npm run lint:client && npm run lint:merchant && npm run lint:driver"
+  }
+}

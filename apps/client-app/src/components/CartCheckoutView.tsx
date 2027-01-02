@@ -8,6 +8,7 @@ import {
 import { soundManager } from '@grani/ui';
 import { useAuth } from '../contexts/auth-context';
 import { supabase } from '../lib/supabase';
+import type { Coordinates, SavedAddress } from '../types/address';
 import {
   MAX_ITEM_QUANTITY,
   PAYMENT_METHOD_OPTIONS,
@@ -15,14 +16,12 @@ import {
   type CreatedOrderSummary,
 } from '../types/order';
 import { getDataErrorMessage } from '../utils/errors';
+import { LocationPickerMap } from './LocationPickerMap';
 
-interface SavedAddressOption {
-  id: string;
-  label: string;
-  address: string;
-  landmark: string;
-  is_default: boolean;
-}
+type SavedAddressOption = Pick<
+  SavedAddress,
+  'id' | 'label' | 'address' | 'landmark' | 'lat' | 'lng' | 'is_default'
+>;
 
 interface FieldErrors {
   payment_method?: string;
@@ -60,6 +59,8 @@ export function CartCheckoutView({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [deliveryLandmark, setDeliveryLandmark] = useState('');
+  const [deliveryCoordinates, setDeliveryCoordinates] = useState<Coordinates | null>(null);
+  const [deliveryMapOpen, setDeliveryMapOpen] = useState(false);
   const [savedAddresses, setSavedAddresses] = useState<SavedAddressOption[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState('');
   const [addressesLoading, setAddressesLoading] = useState(true);
@@ -84,7 +85,7 @@ export function CartCheckoutView({
       try {
         const { data, error } = await supabase
           .from('user_addresses')
-          .select('id, label, address, landmark, is_default')
+          .select('id, label, address, landmark, lat, lng, is_default')
           .eq('user_id', profile.id)
           .order('is_default', { ascending: false })
           .order('label', { ascending: true });
@@ -111,9 +112,17 @@ export function CartCheckoutView({
   function selectSavedAddress(addressId: string) {
     setSelectedAddressId(addressId);
     const savedAddress = savedAddresses.find((item) => item.id === addressId);
-    if (!savedAddress) return;
+    if (!savedAddress) {
+      setDeliveryCoordinates(null);
+      return;
+    }
     setDeliveryAddress(savedAddress.address);
     setDeliveryLandmark(savedAddress.landmark);
+    setDeliveryCoordinates(
+      savedAddress.lat !== null && savedAddress.lng !== null
+        ? { lat: savedAddress.lat, lng: savedAddress.lng }
+        : null,
+    );
   }
 
   const estimatedSubtotal = cart.items.reduce(
@@ -471,6 +480,30 @@ export function CartCheckoutView({
               </span>
             )}
           </div>
+
+          <details
+            className="checkout-map-details"
+            open={deliveryMapOpen}
+            onToggle={(event) => setDeliveryMapOpen(event.currentTarget.open)}
+          >
+            <summary>
+              {deliveryCoordinates
+                ? 'Ajustar punto de entrega en el mapa'
+                : 'Fijar punto de entrega en el mapa (opcional)'}
+            </summary>
+            {deliveryMapOpen && (
+              <>
+                <LocationPickerMap
+                  value={deliveryCoordinates}
+                  onChange={setDeliveryCoordinates}
+                />
+                <p className="field-hint">
+                  El pedido actual envía la dirección y la referencia; el pin del mapa todavía no
+                  se guarda en el pedido.
+                </p>
+              </>
+            )}
+          </details>
 
           <div className="field">
             <label htmlFor="customer-notes" className="field-label">

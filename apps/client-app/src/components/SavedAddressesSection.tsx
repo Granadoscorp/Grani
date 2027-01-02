@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { MapPin, Star, Trash2 } from 'lucide-react';
+import { MapPin, Pencil, Star, Trash2 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { ARJONA_COORDINATES, type Coordinates, type SavedAddress } from '../types/address';
 import { getDataErrorMessage } from '../utils/errors';
@@ -30,6 +30,7 @@ export function SavedAddressesSection({ userId }: SavedAddressesSectionProps) {
   const [landmark, setLandmark] = useState('');
   const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
+  const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [updatingDefaultId, setUpdatingDefaultId] = useState<string | null>(null);
@@ -67,28 +68,63 @@ export function SavedAddressesSection({ userId }: SavedAddressesSectionProps) {
     };
   }, [userId]);
 
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+  function resetAddressForm() {
+    setEditingAddressId(null);
+    setLabel('');
+    setAddress('');
+    setLandmark('');
+    setCoordinates(null);
+    setMapOpen(false);
+  }
+
+  function startEditingAddress(savedAddress: SavedAddress) {
+    setEditingAddressId(savedAddress.id);
+    setLabel(savedAddress.label);
+    setAddress(savedAddress.address);
+    setLandmark(savedAddress.landmark);
+    setCoordinates(
+      savedAddress.lat !== null && savedAddress.lng !== null
+        ? { lat: savedAddress.lat, lng: savedAddress.lng }
+        : null,
+    );
+    setMapOpen(true);
+    setError(null);
+  }
+
+  async function handleSaveAddress(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
 
     setSaving(true);
     setError(null);
     try {
-      const { error: insertError } = await supabase.from('user_addresses').insert({
-        user_id: userId,
+      const addressFields = {
         label: label.trim(),
         address: address.trim(),
         landmark: landmark.trim(),
         lat: coordinates?.lat ?? null,
         lng: coordinates?.lng ?? null,
-        is_default: addresses.length === 0,
-      });
+      };
 
-      if (insertError) throw insertError;
-      setLabel('');
-      setAddress('');
-      setLandmark('');
-      setCoordinates(null);
+      if (editingAddressId) {
+        const { error: updateError } = await supabase
+          .from('user_addresses')
+          .update(addressFields)
+          .eq('user_id', userId)
+          .eq('id', editingAddressId)
+          .select('id')
+          .single();
+        if (updateError) throw updateError;
+      } else {
+        const { error: insertError } = await supabase.from('user_addresses').insert({
+          ...addressFields,
+          user_id: userId,
+          is_default: addresses.length === 0,
+        });
+        if (insertError) throw insertError;
+      }
+
+      resetAddressForm();
       await loadAddresses();
     } catch (saveError) {
       setError(getDataErrorMessage(saveError, 'No pudimos guardar la dirección.'));
@@ -133,6 +169,7 @@ export function SavedAddressesSection({ userId }: SavedAddressesSectionProps) {
         .eq('user_id', userId)
         .eq('id', id);
       if (deleteError) throw deleteError;
+      if (editingAddressId === id) resetAddressForm();
       await loadAddresses();
     } catch (deleteError) {
       setError(getDataErrorMessage(deleteError, 'No pudimos eliminar la dirección.'));
@@ -174,12 +211,22 @@ export function SavedAddressesSection({ userId }: SavedAddressesSectionProps) {
                 <span>{savedAddress.landmark}</span>
               </div>
               <div className="saved-address-actions">
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={() => startEditingAddress(savedAddress)}
+                  disabled={saving || updatingDefaultId !== null || deletingId !== null}
+                  aria-label={`Editar dirección ${savedAddress.label}`}
+                >
+                  <Pencil size={16} aria-hidden="true" />
+                  Editar
+                </button>
                 {!savedAddress.is_default && (
                   <button
                     type="button"
                     className="btn btn--secondary btn--sm"
                     onClick={() => void setDefault(savedAddress.id)}
-                    disabled={updatingDefaultId !== null || deletingId !== null}
+                    disabled={saving || updatingDefaultId !== null || deletingId !== null}
                   >
                     <Star size={16} aria-hidden="true" />
                     {updatingDefaultId === savedAddress.id ? 'Actualizando…' : 'Principal'}
@@ -189,7 +236,7 @@ export function SavedAddressesSection({ userId }: SavedAddressesSectionProps) {
                   type="button"
                   className="btn btn--ghost btn--sm btn--danger-text"
                   onClick={() => void deleteAddress(savedAddress.id)}
-                  disabled={deletingId !== null || updatingDefaultId !== null}
+                  disabled={saving || deletingId !== null || updatingDefaultId !== null}
                   aria-label={`Eliminar dirección ${savedAddress.label}`}
                 >
                   <Trash2 size={16} aria-hidden="true" />
@@ -201,9 +248,13 @@ export function SavedAddressesSection({ userId }: SavedAddressesSectionProps) {
         </ul>
       )}
 
-      <form className="saved-address-form" onSubmit={(event) => void handleCreate(event)}>
+      <form className="saved-address-form" onSubmit={(event) => void handleSaveAddress(event)}>
         <h4 className="saved-address-form-title">
-          {addresses.length === 0 ? 'Agrega tu primera dirección' : 'Agregar otra dirección'}
+          {editingAddressId
+            ? 'Editar dirección'
+            : addresses.length === 0
+              ? 'Agrega tu primera dirección'
+              : 'Agregar otra dirección'}
         </h4>
         <label className="field">
           <span className="field-label">Nombre corto</span>
@@ -239,11 +290,12 @@ export function SavedAddressesSection({ userId }: SavedAddressesSectionProps) {
         </label>
         <details
           className="saved-address-map"
+          open={mapOpen}
           onToggle={(event) => setMapOpen(event.currentTarget.open)}
         >
-          <summary>Fijar ubicación en el mapa (opcional)</summary>
+          <summary>{editingAddressId ? 'Ajustar ubicación en el mapa' : 'Fijar ubicación en el mapa (opcional)'}</summary>
           {mapOpen && <LocationPickerMap value={coordinates} onChange={setCoordinates} />}
-          {!coordinates && (
+          {mapOpen && !coordinates && (
             <button
               type="button"
               className="btn btn--ghost btn--sm saved-address-default-location"
@@ -253,8 +305,18 @@ export function SavedAddressesSection({ userId }: SavedAddressesSectionProps) {
             </button>
           )}
         </details>
+        {editingAddressId && (
+          <button
+            type="button"
+            className="btn btn--secondary"
+            onClick={resetAddressForm}
+            disabled={saving}
+          >
+            Cancelar edición
+          </button>
+        )}
         <button type="submit" className="btn btn--primary" disabled={saving}>
-          {saving ? 'Guardando…' : 'Guardar dirección'}
+          {saving ? 'Guardando…' : editingAddressId ? 'Guardar cambios' : 'Guardar dirección'}
         </button>
       </form>
     </section>

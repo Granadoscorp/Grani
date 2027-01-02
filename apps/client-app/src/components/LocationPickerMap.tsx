@@ -53,11 +53,13 @@ export function LocationPickerMap({ value, onChange }: LocationPickerMapProps) {
         setLocating(false);
       },
       (error) => {
-        setGeolocationError(
-          error.code === error.PERMISSION_DENIED
-            ? 'Permite el acceso a tu ubicación para usar esta opción.'
-            : 'No pudimos obtener tu ubicación. Intenta de nuevo.',
-        );
+        if (error.code === error.PERMISSION_DENIED) {
+          setGeolocationError('Permite el acceso a tu ubicación para usar esta opción.');
+        } else if (error.code === error.TIMEOUT) {
+          setGeolocationError('La ubicación tardó demasiado. Intenta de nuevo.');
+        } else {
+          setGeolocationError('No pudimos determinar tu ubicación. Intenta de nuevo.');
+        }
         setLocating(false);
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
@@ -66,7 +68,11 @@ export function LocationPickerMap({ value, onChange }: LocationPickerMapProps) {
 
   return (
     <div className="location-picker">
-      <div className="location-picker-map">
+      <div
+        className="location-picker-map"
+        role="group"
+        aria-label="Mapa interactivo para elegir el punto de entrega"
+      >
         <MapContainer
           center={[position.lat, position.lng]}
           zoom={15}
